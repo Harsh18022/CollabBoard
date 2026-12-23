@@ -1,11 +1,10 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import API from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import CollabScene from "./auth/CollabScene";
 import BoardCard from "./boards/BoardCard";
 import DeleteBoardDialog from "./boards/DeleteBoardDialog";
-import Logo from "./Logo";
+import HeaderBar from "./HeaderBar";
 
 function BoardGroup({ title, boards, onDelete }) {
   if (boards.length === 0) return null;
@@ -31,7 +30,6 @@ export default function BoardsList() {
   const [error, setError] = useState("");
   const [boardToDelete, setBoardToDelete] = useState(null);
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
 
   useEffect(() => {
     let active = true;
@@ -92,11 +90,6 @@ export default function BoardsList() {
     setBoardToDelete(null);
   };
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
-  };
-
   const ownBoards = boards.filter((b) => b.owner === user.id);
   const sharedBoards = boards.filter((b) => b.owner !== user.id);
 
@@ -104,12 +97,7 @@ export default function BoardsList() {
     <div className="brand-page min-h-dvh bg-brand-wash font-brand text-brand-ink">
       <div className="mx-auto max-w-[1320px] p-3 pb-12 sm:p-6 sm:pb-16">
         <header className="brand-panel rounded-[2rem] px-5 py-6 text-white sm:rounded-[2.5rem] sm:px-9 sm:py-8">
-          <div className="flex items-center justify-between gap-4">
-            <Logo />
-            <button type="button" onClick={handleLogout} className="rounded-xl bg-white/15 px-4 py-2 text-sm font-bold hover:bg-white/25 focus-visible:outline-white">
-              Log out
-            </button>
-          </div>
+          <HeaderBar />
 
           <div className="mt-8 flex flex-col gap-6 sm:mt-10 lg:flex-row lg:items-end lg:justify-between">
             <div className="min-w-0">

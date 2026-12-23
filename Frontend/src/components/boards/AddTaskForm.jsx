@@ -1,12 +1,16 @@
 import { useState } from "react";
+import MemberOptions from "./MemberOptions";
 import { PRIORITIES } from "../../utils/taskMeta";
 
-const EMPTY = { title: "", priority: "medium", dueDate: "" };
+// assignee stays null until someone picks a value, so the default can apply
+const EMPTY = { title: "", priority: "medium", dueDate: "", assignee: null };
 const smallInput = "mt-0.5 w-full rounded-lg bg-brand-card px-2 py-1.5 text-sm font-semibold text-brand-ink";
 
-export default function AddTaskForm({ onAdd }) {
+export default function AddTaskForm({ members, userId, defaultAssignee, onAdd }) {
   const [task, setTask] = useState(EMPTY);
   const [adding, setAdding] = useState(false);
+
+  const assignee = task.assignee ?? defaultAssignee;
 
   const handleChange = (e) => setTask({ ...task, [e.target.name]: e.target.value });
 
@@ -15,7 +19,7 @@ export default function AddTaskForm({ onAdd }) {
     const title = task.title.trim();
     if (!title) return;
     setAdding(true);
-    if (await onAdd({ ...task, title })) setTask(EMPTY);
+    if (await onAdd({ ...task, title, assignee: assignee || null })) setTask(EMPTY);
     setAdding(false);
   };
 
@@ -38,6 +42,12 @@ export default function AddTaskForm({ onAdd }) {
       {/* Extra details appear once there is a task to describe */}
       {task.title.trim() && (
         <div className="mt-2 grid grid-cols-2 gap-2 px-1 pb-1">
+          <label className="col-span-2 text-sm font-bold">
+            Assign to
+            <select name="assignee" value={assignee} onChange={handleChange} className={smallInput}>
+              <MemberOptions members={members} userId={userId} />
+            </select>
+          </label>
           <label className="text-sm font-bold">
             Priority
             <select name="priority" value={task.priority} onChange={handleChange} className={smallInput}>

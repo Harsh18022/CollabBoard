@@ -7,6 +7,12 @@ const ICONS = {
       <path d="M4.5 20c.8-4 3.8-6 7.5-6s6.7 2 7.5 6" />
     </>
   ),
+  role: (
+    <>
+      <rect x="3" y="7.5" width="18" height="12" rx="2.5" />
+      <path d="M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M3 12.5h18" />
+    </>
+  ),
   mail: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="3" />

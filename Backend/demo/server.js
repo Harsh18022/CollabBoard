@@ -27,13 +27,16 @@ app.use(express.json());
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: FRONTEND } });
 app.set("io", io);
-io.on("connection", (socket) => {
-  socket.on("joinBoard", (boardId) => socket.join(boardId));
-});
+require("../socket")(io);
 
 app.use("/api/auth", require("../routes/auth"));
 app.use("/api/boards", require("../routes/boards"));
 app.use("/api/tasks", require("../routes/tasks"));
+app.use("/api/messages", require("../routes/messages"));
+app.use("/api/comments", require("../routes/comments"));
+app.use("/api/activity", require("../routes/activity"));
+app.use("/api/users", require("../routes/users"));
+app.use("/api/photos", require("../routes/photos"));
 
 server.on("error", (err) => {
   if (err.code !== "EADDRINUSE") throw err;

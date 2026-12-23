@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const cors = require("cors");
 const http = require("http");
 const { Server } = require("socket.io");
+const setupSocket = require("./socket");
 
 require("dotenv").config();
 
@@ -25,18 +26,7 @@ const io = new Server(server, {
 
 app.set("io", io);
 
-io.on("connection", (socket) => {
-  console.log("User connected:", socket.id);
-
-  socket.on("joinBoard", (boardId) => {
-    socket.join(boardId);
-    console.log(`Socket ${socket.id} joined board ${boardId}`);
-  });
-
-  socket.on("disconnect", () => {
-    console.log("User disconnected:", socket.id);
-  });
-});
+setupSocket(io);
 
 mongoose.connect(process.env.MONGO_URI)
   .then(() => console.log("MongoDB connected"))
@@ -45,11 +35,21 @@ mongoose.connect(process.env.MONGO_URI)
 const authRoutes = require("./routes/auth");
 const boardRoutes = require("./routes/boards");
 const taskRoutes = require("./routes/tasks");
+const messageRoutes = require("./routes/messages");
+const commentRoutes = require("./routes/comments");
+const activityRoutes = require("./routes/activity");
+const userRoutes = require("./routes/users");
+const photoRoutes = require("./routes/photos");
 const protect = require("./middleware/auth");
 
 app.use("/api/auth", authRoutes);
 app.use("/api/boards", boardRoutes);
 app.use("/api/tasks", taskRoutes);
+app.use("/api/messages", messageRoutes);
+app.use("/api/comments", commentRoutes);
+app.use("/api/activity", activityRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/photos", photoRoutes);
 
 app.get("/api/protected-test", protect, (req, res) => {
   res.json({ message: "You are authenticated!", userId: req.userId });

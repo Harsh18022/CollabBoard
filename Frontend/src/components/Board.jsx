@@ -1,68 +1,43 @@
-import { useState, useEffect, useCallback } from "react";
-import { DragDropContext } from "@hello-pangea/dnd";
-import { useNavigate, useParams, Link } from "react-router-dom";
+import { useRef, useState } from "react";
+import { useParams } from "react-router-dom";
 import API from "../api/axios";
 import { useAuth } from "../context/AuthContext";
-import socket from "../socket";
-import Column from "./Column";
-import Logo from "./Logo";
-import TaskCard from "./TaskCard";
-import AddTaskForm from "./boards/AddTaskForm";
+import useBoard from "../hooks/useBoard";
+import useBoardChat from "../hooks/useBoardChat";
+import { filterTasks, hasFilters, NO_FILTERS } from "../utils/filterTasks";
+import { MembersContext } from "../context/MembersContext";
+import BackLink from "./BackLink";
+import HeaderBar from "./HeaderBar";
+import BoardToolbar from "./boards/BoardToolbar";
+import CalendarView from "./boards/CalendarView";
+import KanbanView from "./boards/KanbanView";
 import MembersBar from "./boards/MembersBar";
 import TaskDialog from "./boards/TaskDialog";
-import { byUrgency } from "../utils/taskMeta";
+import ChatView from "./chat/ChatView";
+import ActivityView from "./panel/ActivityView";
+import SidePanel, { UnreadBadge } from "./panel/SidePanel";
 
-const COLUMNS = [
-  { id: "todo", title: "To do", tint: "#E4ECFF", empty: "Add the first task above." },
-  { id: "in-progress", title: "In progress", tint: "#D3E1FF", empty: "Drag a task here when you start it." },
-  { id: "done", title: "Done", tint: "#D3F4E2", empty: "Finished tasks land here." },
-];
+const NO_MEMBERS = [];
 
 export default function Board() {
   const { boardId } = useParams();
-  const [board, setBoard] = useState(null);
-  const [tasks, setTasks] = useState([]);
-  const [loadError, setLoadError] = useState("");
+  const { user } = useAuth();
+  const { board, tasks, setTasks, online, loadError, loadBoard, loadTasks } = useBoard(boardId);
   const [error, setError] = useState("");
-  const [editingId, setEditingId] = useState(null);
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const [openTaskId, setOpenTaskId] = useState(null);
+  const [view, setView] = useState("board"); // board | calendar
+  const [onlyMine, setOnlyMine] = useState(false);
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [panel, setPanel] = useState(null); // null | chat | activity
+  const chatButtonRef = useRef(null);
+  const chat = useBoardChat(boardId, user.id, panel === "chat");
 
-  const loadBoard = useCallback(
-    () => API.get(`/boards/${boardId}`).then((res) => setBoard(res.data)),
-    [boardId]
-  );
-  const loadTasks = useCallback(
-    () =>
-      API.get(`/tasks/board/${boardId}`).then((res) =>
-        // A finished task stays finished even if one it waited for is reopened
-        setTasks(res.data.map((t) => ({ ...t, isLocked: t.isLocked && t.status !== "done" })))
-      ),
-    [boardId]
-  );
-
-  useEffect(() => {
-    Promise.all([loadBoard(), loadTasks()]).catch((err) => {
-      if (err.response?.status === 401) logout();
-      else setLoadError(err.response?.data?.message || "Check your connection, then reload the page.");
-    });
-  }, [loadBoard, loadTasks, logout]);
-
-  useEffect(() => {
-    const refresh = () => loadTasks().catch((err) => console.error("Failed to refresh tasks", err));
-    // A dropped connection leaves the room, so join again and catch up
-    const rejoin = () => {
-      socket.emit("joinBoard", boardId);
-      refresh();
-    };
-    if (socket.connected) socket.emit("joinBoard", boardId);
-    socket.on("connect", rejoin);
-    socket.on("taskUpdated", refresh);
-    return () => {
-      socket.off("connect", rejoin);
-      socket.off("taskUpdated", refresh);
-    };
-  }, [boardId, loadTasks]);
+  const showPanel = (next) => {
+    if (panel === "chat") chat.markRead();
+    setPanel(next);
+    // The button is back on screen after this render
+    if (!next) requestAnimationFrame(() => chatButtonRef.current?.focus());
+  };
 
   // Resolves to true when the task was added, so the form knows to clear itself
   const handleAddTask = async (task) => {
@@ -70,6 +45,7 @@ export default function Board() {
     try {
       await API.post("/tasks", { ...task, boardId });
       await loadTasks();
+      setFilters(NO_FILTERS); // a filter could hide the task that was just added
       return true;
     } catch (err) {
       setError(err.response?.data?.message || "Couldn't add the task. Try again.");
@@ -77,17 +53,16 @@ export default function Board() {
     }
   };
 
-  const handleDragEnd = async ({ source, destination, draggableId }) => {
-    if (!destination || source.droppableId === destination.droppableId) return;
-    const status = destination.droppableId;
+  const handleMoveTask = async (id, status) => {
+    const previous = tasks.find((t) => t._id === id).status;
+    const place = (to) => setTasks((list) => list.map((t) => (t._id === id ? { ...t, status: to } : t)));
     setError("");
-    // Move the card right away; the reload brings back the new lock states
-    setTasks((list) => list.map((t) => (t._id === draggableId ? { ...t, status } : t)));
+    place(status); // move the card right away; the reload brings back the new lock states
     try {
-      await API.put(`/tasks/${draggableId}`, { status });
+      await API.put(`/tasks/${id}`, { status });
       await loadTasks();
     } catch (err) {
-      setTasks((list) => list.map((t) => (t._id === draggableId ? { ...t, status: source.droppableId } : t)));
+      place(previous);
       setError(err.response?.data?.message || "Couldn't move the task. Try again.");
     }
   };
@@ -102,99 +77,116 @@ export default function Board() {
     await loadTasks();
   };
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
-  };
-
-  const editingTask = tasks.find((t) => t._id === editingId);
-  const waitingFor = (task) =>
-    task.isLocked ? tasks.filter((t) => task.dependsOn.includes(t._id) && t.status !== "done") : [];
-  const unlocks = (task) =>
-    task.status === "done" ? 0 : tasks.filter((t) => t.dependsOn.includes(task._id) && t.status !== "done").length;
+  const ready = board && !loadError;
+  const openTask = tasks.find((t) => t._id === openTaskId);
+  const myTasks = tasks.filter((t) => t.assignee === user.id);
+  const inScope = onlyMine ? myTasks : tasks;
+  const visibleTasks = filterTasks(inScope, filters);
+  const emptyText = hasFilters(filters) ? "No matching tasks here." : onlyMine ? "None of your tasks are here." : "";
 
   return (
-    <div className="brand-page min-h-dvh bg-brand-wash font-brand text-brand-ink">
-      <div className="mx-auto max-w-[1320px] p-3 pb-12 sm:p-6 sm:pb-16">
-        <header className="brand-panel rounded-[2rem] px-5 py-6 text-white sm:rounded-[2.5rem] sm:px-9 sm:py-8">
-          <div className="flex items-center justify-between gap-4">
-            <Logo />
-            <button type="button" onClick={handleLogout} className="rounded-xl bg-white/15 px-4 py-2 text-sm font-bold hover:bg-white/25 focus-visible:outline-white">
-              Log out
-            </button>
-          </div>
-          <Link to="/boards" className="mt-7 inline-flex items-center gap-1.5 rounded-md text-sm font-bold text-blue-50 hover:underline focus-visible:outline-white">
-            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M15 5l-7 7 7 7" />
-            </svg>
-            All boards
-          </Link>
-          {board && (
-            <>
-              <h1 className="mt-1.5 text-3xl font-bold wrap-anywhere lg:text-4xl">{board.title}</h1>
-              <MembersBar board={board} user={user} onInvited={() => loadBoard().catch(() => {})} />
-            </>
-          )}
-        </header>
+    <MembersContext value={board?.members ?? NO_MEMBERS}>
+      <div className={`brand-page min-h-dvh bg-brand-wash font-brand text-brand-ink ${panel ? "xl:pr-[376px]" : ""}`}>
+        <div className="mx-auto max-w-[1320px] p-3 pb-28 sm:p-6 sm:pb-28">
+          <header className="brand-panel rounded-[2rem] px-5 py-6 text-white sm:rounded-[2.5rem] sm:px-9 sm:py-8">
+            <HeaderBar />
+            <BackLink />
+            {board && (
+              <>
+                <h1 className="mt-1.5 text-3xl font-bold wrap-anywhere lg:text-4xl">{board.title}</h1>
+                <MembersBar board={board} user={user} online={online} onInvited={() => loadBoard().catch(() => {})} />
+              </>
+            )}
+          </header>
 
-        <main className="mt-6">
-          {error && <p role="alert" className="mb-5 rounded-xl bg-red-100 px-4 py-3 font-semibold text-red-800">{error}</p>}
+          <main className="mt-6">
+            {error && <p role="alert" className="mb-5 rounded-xl bg-red-100 px-4 py-3 font-semibold text-red-800">{error}</p>}
 
-          {loadError && (
-            <div role="alert" className="py-24 text-center">
-              <p className="text-lg font-bold">This board didn't open</p>
-              <p className="mt-1 font-medium text-brand-muted">{loadError}</p>
-            </div>
-          )}
-
-          {!board && !loadError && <p role="status" className="py-24 text-center font-semibold text-brand-muted">Loading the board…</p>}
-
-          {board && !loadError && (
-            <DragDropContext onDragEnd={handleDragEnd}>
-              {/* A white slab with a blue edge, like the board on the sign-in page */}
-              <div className="rounded-[2rem] bg-white p-3 shadow-[0_10px_0_#5B8CFF,0_34px_50px_-24px_rgb(33_68_184/0.55)] sm:p-4">
-                <div className="flex gap-3 overflow-x-auto rounded-3xl sm:gap-4 lg:grid lg:grid-cols-3 lg:overflow-visible">
-                  {COLUMNS.map((column) => {
-                    const columnTasks = tasks.filter((t) => t.status === column.id);
-                    if (column.id !== "done") columnTasks.sort(byUrgency);
-                    return (
-                      <Column
-                        key={column.id}
-                        column={column}
-                        count={columnTasks.length}
-                        header={column.id === "todo" && <AddTaskForm onAdd={handleAddTask} />}
-                      >
-                        {columnTasks.map((task, index) => (
-                          <TaskCard
-                            key={task._id}
-                            task={task}
-                            index={index}
-                            waitingFor={waitingFor(task)}
-                            unlocks={unlocks(task)}
-                            onEdit={setEditingId}
-                          />
-                        ))}
-                      </Column>
-                    );
-                  })}
-                </div>
+            {loadError && (
+              <div role="alert" className="py-24 text-center">
+                <p className="text-lg font-bold">This board didn't open</p>
+                <p className="mt-1 font-medium text-brand-muted">{loadError}</p>
               </div>
-            </DragDropContext>
-          )}
-        </main>
-      </div>
+            )}
 
-      {editingTask && (
-        <TaskDialog
-          key={editingTask._id}
-          task={editingTask}
-          tasks={tasks}
-          columns={COLUMNS}
-          onSave={handleSaveTask}
-          onDelete={handleDeleteTask}
-          onClose={() => setEditingId(null)}
-        />
-      )}
-    </div>
+            {!board && !loadError && <p role="status" className="py-24 text-center font-semibold text-brand-muted">Loading the board…</p>}
+
+            {ready && (
+              <>
+                <BoardToolbar
+                  view={view}
+                  onView={setView}
+                  onlyMine={onlyMine}
+                  onOnlyMine={setOnlyMine}
+                  myCount={myTasks.filter((t) => t.status !== "done").length}
+                  filters={filters}
+                  onFilters={setFilters}
+                  shown={visibleTasks.length}
+                  total={inScope.length}
+                  onActivity={() => showPanel("activity")}
+                />
+                {/* A white slab with a blue edge, like the board on the sign-in page */}
+                <div className="rounded-[2rem] bg-white p-3 shadow-[0_10px_0_#5B8CFF,0_34px_50px_-24px_rgb(33_68_184/0.55)] sm:p-4">
+                  {view === "calendar" ? (
+                    <CalendarView tasks={visibleTasks} onOpen={setOpenTaskId} />
+                  ) : (
+                    <KanbanView
+                      tasks={visibleTasks}
+                      allTasks={tasks}
+                      members={board.members}
+                      userId={user.id}
+                      emptyText={emptyText}
+                      defaultAssignee={onlyMine ? user.id : ""}
+                      onAdd={handleAddTask}
+                      onMove={handleMoveTask}
+                      onOpen={setOpenTaskId}
+                    />
+                  )}
+                </div>
+              </>
+            )}
+          </main>
+        </div>
+
+        {ready && panel && (
+          <SidePanel tab={panel} unread={chat.unread} onTab={showPanel} onClose={() => showPanel(null)}>
+            {panel === "chat" ? (
+              <ChatView chat={chat} userId={user.id} />
+            ) : (
+              <ActivityView boardId={boardId} tasks={tasks} onOpenTask={setOpenTaskId} />
+            )}
+          </SidePanel>
+        )}
+
+        {ready && !panel && (
+          <button
+            ref={chatButtonRef}
+            type="button"
+            onClick={() => showPanel("chat")}
+            className="fixed right-4 bottom-4 z-10 flex items-center gap-2.5 rounded-2xl bg-brand-ink px-5 py-3.5 font-bold text-white shadow-[0_14px_28px_-10px_rgb(20_18_122/0.7)] hover:bg-brand-blue-deep sm:right-6 sm:bottom-6"
+          >
+            <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" />
+              <path d="M8 10h8M8 13h5" />
+            </svg>
+            Chat
+            {chat.unread > 0 && <UnreadBadge count={chat.unread} />}
+          </button>
+        )}
+
+        {openTask && (
+          <TaskDialog
+            key={openTask._id}
+            task={openTask}
+            tasks={tasks}
+            members={board.members}
+            userId={user.id}
+            onSave={handleSaveTask}
+            onDelete={handleDeleteTask}
+            onClose={() => setOpenTaskId(null)}
+          />
+        )}
+      </div>
+    </MembersContext>
   );
 }

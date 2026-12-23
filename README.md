@@ -9,6 +9,14 @@ Kanban Workflow — Drag-and-drop tasks across To Do / In Progress / Done column
 Due Dates & Priority — Mark tasks high, medium or low and set a due date; urgent work sorts to the top and overdue tasks stand out
 Dependency Locking — Tasks stay locked (and undraggable) until their dependencies are marked complete
 Cycle Detection — DFS-based algorithm rejects circular dependency chains (e.g., A → B → A) at creation time
+Profiles — Add a photo, role and bio that teammates can see, and change your password
+Task Details & Comments — Describe a task and discuss it in live comments
+Activity Log — See who changed what on a board, and when
+Search & Filters — Find tasks by name, description, priority or due date
+Calendar View — See due dates month by month
+Assigning & My Tasks — Give a task to a board member and filter the board to your own work
+Online Status — See which members have the board open right now
+Board Chat — Message everyone on a board live, with history and unread counts
 Real-Time Sync — Socket.io broadcasts task changes instantly to every user viewing the same board — no refresh needed
 Team Collaboration — Invite collaborators by email; invitees must accept or decline before joining a board
 Access Control — Only board owners and accepted members can view or modify a board's tasks; only the owner can invite or delete the board
@@ -41,8 +49,8 @@ Project Structure
 ```
 collabboard/
 ├── backend/
-│   ├── models/        # User, Board, Task schemas
-│   ├── routes/         # auth, boards, tasks REST endpoints
+│   ├── models/        # User, Board, Task, Message, Comment, Activity, Photo schemas
+│   ├── routes/         # auth, boards, tasks, messages, comments, activity endpoints
 │   ├── middleware/     # JWT auth middleware
 │   ├── utils/           # topoSort.js — lock status + cycle detection
 │   └── server.js
@@ -85,7 +93,6 @@ Visit `http://localhost:5173` to use the app.
 Future Improvements
 Drag-and-drop reordering within the same column
 Email notifications for invites (currently in-app only)
-Board-level activity log / audit trail
 ---
 Author
 Harsh Kumar Sharma

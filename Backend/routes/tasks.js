@@ -1,27 +1,37 @@
 const express = require("express");
 const Task = require("../models/Task");
-const Board = require("../models/Board");
+const Comment = require("../models/Comment");
+const User = require("../models/User");
 const protect = require("../middleware/auth");
 const { calculateLockStatus, hasCycle } = require("../utils/topoSort");
+const { hasAccess } = require("../utils/boardAccess");
+const { logActivity, describeChanges } = require("../utils/activity");
 
 const router = express.Router();
 
-async function hasAccess(boardId, userId) {
-  const board = await Board.findById(boardId);
-  if (!board) return false;
-  return (
-    board.owner.toString() === userId ||
-    board.members.some((m) => m.toString() === userId)
-  );
+const NOT_A_MEMBER = "Pick someone who is on this board";
+
+// Everything else on a task (its board, its comment count) is set by the server
+const EDITABLE = ["title", "description", "status", "priority", "dueDate", "dependsOn", "assignee"];
+
+function sendError(res, err) {
+  if (err.name === "ValidationError" || err.name === "CastError") {
+    return res.status(400).json({ message: "Some of the task details aren't valid" });
+  }
+  res.status(500).json({ message: "Server error", error: err.message });
 }
 
 // CREATE task
 router.post("/", protect, async (req, res) => {
   try {
-    const { title, description, boardId, dependsOn, priority, dueDate } = req.body;
+    const { title, description, boardId, dependsOn, priority, dueDate, assignee } = req.body;
 
     const allowed = await hasAccess(boardId, req.userId);
     if (!allowed) return res.status(403).json({ message: "Access denied" });
+
+    if (assignee && !(await hasAccess(boardId, assignee))) {
+      return res.status(400).json({ message: NOT_A_MEMBER });
+    }
 
     const existingTasks = await Task.find({ boardId });
     const tempTask = { _id: "temp", dependsOn: dependsOn || [] };
@@ -38,14 +48,17 @@ router.post("/", protect, async (req, res) => {
       dependsOn: dependsOn || [],
       priority,
       dueDate,
+      assignee,
     });
 
     const io = req.app.get("io");
     io.to(boardId.toString()).emit("taskUpdated");
 
+    await logActivity(req, boardId, { type: "added", taskId: task._id, taskTitle: task.title });
+
     res.status(201).json(task);
   } catch (err) {
-    res.status(500).json({ message: "Server error", error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -72,28 +85,45 @@ router.put("/:id", protect, async (req, res) => {
     const allowed = await hasAccess(existingTask.boardId, req.userId);
     if (!allowed) return res.status(403).json({ message: "Access denied" });
 
+    const changes = {};
+    for (const field of EDITABLE) {
+      if (field in req.body) changes[field] = req.body[field];
+    }
+
+    if (changes.assignee && !(await hasAccess(existingTask.boardId, changes.assignee))) {
+      return res.status(400).json({ message: NOT_A_MEMBER });
+    }
+
     // Reject a dependency change that would lock tasks in a loop
-    if (req.body.dependsOn) {
+    if ("dependsOn" in changes) {
+      if (!Array.isArray(changes.dependsOn)) {
+        return res.status(400).json({ message: "Some of the task details aren't valid" });
+      }
       const boardTasks = await Task.find({ boardId: existingTask.boardId });
       const updatedTasks = boardTasks.map((t) =>
-        t._id.equals(existingTask._id) ? { _id: t._id, dependsOn: req.body.dependsOn } : t
+        String(t._id) === String(existingTask._id) ? { _id: t._id, dependsOn: changes.dependsOn } : t
       );
       if (hasCycle(updatedTasks)) {
         return res.status(400).json({ message: "These tasks would wait for each other. Pick a different one." });
       }
     }
 
-    const task = await Task.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
+    const assignee = changes.assignee ? await User.findById(changes.assignee) : null;
+    const history = describeChanges(existingTask, changes, assignee?.name ?? "");
+
+    const task = await Task.findByIdAndUpdate(req.params.id, changes, {
+      returnDocument: "after",
       runValidators: true,
     });
 
     const io = req.app.get("io");
     io.to(task.boardId.toString()).emit("taskUpdated");
 
+    for (const entry of history) await logActivity(req, task.boardId, entry);
+
     res.json(task);
   } catch (err) {
-    res.status(500).json({ message: "Server error", error: err.message });
+    sendError(res, err);
   }
 });
 
@@ -107,9 +137,12 @@ router.delete("/:id", protect, async (req, res) => {
     if (!allowed) return res.status(403).json({ message: "Access denied" });
 
     const task = await Task.findByIdAndDelete(req.params.id);
+    await Comment.deleteMany({ taskId: req.params.id });
 
     const io = req.app.get("io");
     io.to(task.boardId.toString()).emit("taskUpdated");
+
+    await logActivity(req, task.boardId, { type: "deleted", taskTitle: task.title });
 
     res.json({ message: "Task deleted" });
   } catch (err) {

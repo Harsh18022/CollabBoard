@@ -53,7 +53,7 @@ router.get("/invites/pending", protect, async (req, res) => {
 // GET single board (only if owner/member)
 router.get("/:id", protect, async (req, res) => {
   try {
-    const board = await Board.findById(req.params.id).populate("members", "name email");
+    const board = await Board.findById(req.params.id).populate("members", "name email role bio photo");
     if (!board) return res.status(404).json({ message: "Board not found" });
 
     const allowed = await hasAccess(board, req.userId);
@@ -68,8 +68,12 @@ router.get("/:id", protect, async (req, res) => {
 });
 
 const Task = require("../models/Task");
+const Message = require("../models/Message");
+const Comment = require("../models/Comment");
+const Activity = require("../models/Activity");
+const { logActivity } = require("../utils/activity");
 
-// DELETE board (owner only) — also deletes all tasks in that board
+// DELETE board (owner only) — also deletes everything in that board
 router.delete("/:id", protect, async (req, res) => {
   try {
     const board = await Board.findById(req.params.id);
@@ -79,8 +83,11 @@ router.delete("/:id", protect, async (req, res) => {
       return res.status(403).json({ message: "Only the board owner can delete this board" });
     }
 
-    // Delete all tasks belonging to this board first
+    // Delete everything belonging to this board first
     await Task.deleteMany({ boardId: req.params.id });
+    await Message.deleteMany({ boardId: req.params.id });
+    await Comment.deleteMany({ boardId: req.params.id });
+    await Activity.deleteMany({ boardId: req.params.id });
 
     // Then delete the board itself
     await Board.findByIdAndDelete(req.params.id);
@@ -139,6 +146,8 @@ router.post("/:id/invites/accept", protect, async (req, res) => {
     board.members.push(req.userId);
     await board.save();
 
+    req.app.get("io").to(req.params.id).emit("boardUpdated");
+    await logActivity(req, board._id, { type: "joined" });
     res.json({ message: "Invite accepted", board });
   } catch (err) {
     res.status(500).json({ message: "Server error", error: err.message });
@@ -154,6 +163,7 @@ router.post("/:id/invites/decline", protect, async (req, res) => {
     board.pendingInvites = board.pendingInvites.filter((id) => id.toString() !== req.userId);
     await board.save();
 
+    req.app.get("io").to(req.params.id).emit("boardUpdated");
     res.json({ message: "Invite declined" });
   } catch (err) {
     res.status(500).json({ message: "Server error", error: err.message });

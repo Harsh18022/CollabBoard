@@ -1,5 +1,4 @@
 const mongoose = require("mongoose");
-const User = require("../models/User");
 
 const userSchema = new mongoose.Schema({
   name: {
@@ -15,6 +14,19 @@ const userSchema = new mongoose.Schema({
   password: {
     type: String,
     required: true,
+  },
+  role: {
+    type: String,
+    default: "",
+  },
+  bio: {
+    type: String,
+    default: "",
+  },
+  // Key of their photo in the Photo collection, or "" when there is none
+  photo: {
+    type: String,
+    default: "",
   },
 }, { timestamps: true });
 

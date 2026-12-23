@@ -21,16 +21,25 @@ const User = {
   async findOne({ email }) {
     return users.find((u) => u.email === String(email).toLowerCase()) ?? null;
   },
-  async create({ name, email, password }) {
-    const user = { _id: new Types.ObjectId(), name, email: email.toLowerCase(), password };
+  async findById(id) {
+    return users.find((u) => same(u._id, id)) ?? null;
+  },
+  async findByIdAndUpdate(id, changes) {
+    // A new object, so a copy read earlier keeps the old values as with a database
+    const index = users.findIndex((u) => same(u._id, id));
+    users[index] = { ...users[index], ...changes };
+    return users[index];
+  },
+  async create({ name, email, password, role = "", bio = "" }) {
+    const user = { _id: new Types.ObjectId(), name, email: email.toLowerCase(), password, role, bio, photo: "" };
     users.push(user);
     return user;
   },
 };
 
 const publicUser = (id) => {
-  const { _id, name, email } = users.find((u) => same(u._id, id));
-  return { _id, name, email, toString: () => String(_id) };
+  const { _id, name, email, role, bio, photo } = users.find((u) => same(u._id, id));
+  return { _id, name, email, role, bio, photo, toString: () => String(_id) };
 };
 
 const populate = (board, field) => ({
@@ -74,7 +83,7 @@ const findTask = (id) => tasks.find((t) => same(t._id, id)) ?? null;
 const Task = {
   find: async ({ boardId }) => tasks.filter((t) => same(t.boardId, boardId)),
   findById: async (id) => findTask(id),
-  async create({ title, description = "", status = "todo", priority = "medium", dueDate = "", boardId, dependsOn }) {
+  async create({ title, description = "", status = "todo", priority = "medium", dueDate = "", assignee = null, boardId, dependsOn }) {
     const task = {
       _id: new Types.ObjectId(),
       title,
@@ -82,6 +91,8 @@ const Task = {
       status,
       priority,
       dueDate,
+      commentCount: 0,
+      assignee: assignee && toId(assignee),
       boardId: toId(boardId),
       dependsOn: toIds(dependsOn),
       toObject() {
@@ -97,6 +108,8 @@ const Task = {
     for (const field of ["title", "description", "status", "priority", "dueDate"]) {
       if (field in changes) task[field] = changes[field];
     }
+    if ("assignee" in changes) task.assignee = changes.assignee && toId(changes.assignee);
+    if (changes.$inc) task.commentCount += changes.$inc.commentCount;
     if (changes.dependsOn) task.dependsOn = toIds(changes.dependsOn);
     return task;
   },
@@ -110,4 +123,56 @@ const Task = {
   },
 };
 
-module.exports = { User, Board, Task };
+// Messages, comments and activity: rows added over time and read newest first
+function feedModel(defaults = {}) {
+  let rows = [];
+  const matches = (row, filter) =>
+    Object.entries(filter).every(([field, value]) =>
+      field === "_id" ? String(row._id) < String(value.$lt) : same(row[field], value)
+    );
+  const withPerson = (row, field) => {
+    const plain = { ...row, [field]: publicUser(row[field]) };
+    return { ...plain, toObject: () => plain };
+  };
+
+  return {
+    find(filter) {
+      let found = rows.filter((row) => matches(row, filter));
+      const chain = {
+        // The routes only ever ask for newest first
+        sort() {
+          found = found.toReversed();
+          return chain;
+        },
+        limit(count) {
+          found = found.slice(0, count);
+          return chain;
+        },
+        populate: async (field) => found.map((row) => withPerson(row, field)),
+      };
+      return chain;
+    },
+    async create(data) {
+      const row = { _id: new Types.ObjectId(), ...defaults, createdAt: new Date(), ...data };
+      rows.push(row);
+      return { populate: async (field) => withPerson(row, field) };
+    },
+    async deleteMany(filter) {
+      rows = rows.filter((row) => !matches(row, filter));
+    },
+  };
+}
+
+const photos = new Map();
+
+const Photo = {
+  findOne: async ({ key }) => photos.get(key) ?? null,
+  create: async (photo) => photos.set(photo.key, photo),
+  deleteOne: async ({ key }) => photos.delete(key),
+};
+
+const Message = feedModel();
+const Comment = feedModel();
+const Activity = feedModel({ taskId: null, taskTitle: "", value: "" });
+
+module.exports = { User, Board, Task, Message, Comment, Activity, Photo };

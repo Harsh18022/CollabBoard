@@ -7,6 +7,7 @@ const taskSchema = new mongoose.Schema({
   },
   description: {
     type: String,
+    maxlength: 5000,
     default: "",
   },
   status: {
@@ -18,6 +19,15 @@ const taskSchema = new mongoose.Schema({
     type: String,
     enum: ["low", "medium", "high"],
     default: "medium",
+  },
+  assignee: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "User",
+    default: null,
+  },
+  commentCount: {
+    type: Number,
+    default: 0,
   },
   // A calendar day ("YYYY-MM-DD"), or "" when there is no due date
   dueDate: {

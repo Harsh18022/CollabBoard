@@ -1,4 +1,5 @@
 import { Draggable } from "@hello-pangea/dnd";
+import Avatar from "./Avatar";
 import { dueLabel } from "../utils/taskMeta";
 
 const DUE_TONES = {
@@ -24,7 +25,7 @@ const LockIcon = () => (
   </svg>
 );
 
-export default function TaskCard({ task, index, waitingFor, unlocks, onEdit }) {
+export default function TaskCard({ task, index, assignee, waitingFor, unlocks, onEdit }) {
   const due = dueLabel(task);
   const priority = task.status === "done" ? undefined : PRIORITY_TAGS[task.priority];
 
@@ -35,9 +36,11 @@ export default function TaskCard({ task, index, waitingFor, unlocks, onEdit }) {
           ref={provided.innerRef}
           {...provided.draggableProps}
           {...provided.dragHandleProps}
+          // The "…" button does the same for keyboards; a click that ends a drag is ignored
+          onClick={(e) => !e.defaultPrevented && onEdit(task._id)}
           className={`mb-3 rounded-2xl py-3 pr-2 pl-4 ${
             task.isLocked
-              ? "border-2 border-dashed border-amber-400 bg-amber-50"
+              ? "cursor-pointer border-2 border-dashed border-amber-400 bg-amber-50"
               : `cursor-grab border-2 border-transparent bg-white ${
                   snapshot.isDragging ? "shadow-[0_18px_30px_-12px_rgb(33_68_184/0.55)]" : "shadow-[0_3px_0_#B9CAF3]"
                 }`
@@ -46,10 +49,19 @@ export default function TaskCard({ task, index, waitingFor, unlocks, onEdit }) {
           <div className="flex items-start gap-2">
             {task.isLocked && <LockIcon />}
             <p className="min-w-0 flex-1 py-0.5 font-bold wrap-anywhere">{task.title}</p>
+            {assignee && (
+              <span title={`Assigned to ${assignee.name}`} className="relative mt-0.5">
+                <Avatar person={assignee} />
+                <span className="sr-only">Assigned to {assignee.name}</span>
+              </span>
+            )}
             <button
               type="button"
-              onClick={() => onEdit(task._id)}
-              aria-label={`Edit ${task.title}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onEdit(task._id);
+              }}
+              aria-label={`Open ${task.title}`}
               className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-brand-muted hover:bg-brand-card hover:text-brand-ink"
             >
               <svg viewBox="0 0 24 24" className="size-5" fill="currentColor" aria-hidden="true">
@@ -63,6 +75,19 @@ export default function TaskCard({ task, index, waitingFor, unlocks, onEdit }) {
             <p className="mt-1.5 flex flex-wrap gap-1.5">
               {priority && <Tag tone={priority.tone}>{priority.text}</Tag>}
               {due && <Tag tone={DUE_TONES[due.tone]}>{due.text}</Tag>}
+            </p>
+          )}
+          {(task.description || task.commentCount > 0) && (
+            <p className="mt-1.5 flex items-center gap-3 text-sm font-semibold text-brand-muted">
+              {task.description && (
+                <span className="relative" title="Has a description">
+                  <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
+                    <path d="M4 6h16M4 12h16M4 18h9" />
+                  </svg>
+                  <span className="sr-only">Has a description</span>
+                </span>
+              )}
+              {task.commentCount > 0 && `${task.commentCount} ${task.commentCount === 1 ? "comment" : "comments"}`}
             </p>
           )}
           {waitingFor.length > 0 && (

@@ -1,13 +1,14 @@
 import { useState } from "react";
 import API from "../../api/axios";
-import { pickFor } from "../../utils/pickFor";
+import Avatar from "../Avatar";
+import MemberCard from "./MemberCard";
 
-const COLORS = ["#BFD6FF", "#FFC44D", "#FF9DB0", "#8FE3B5"];
-
-export default function MembersBar({ board, user, onInvited }) {
+export default function MembersBar({ board, user, online, onInvited }) {
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState(null); // { ok, text }
+  const [openMemberId, setOpenMemberId] = useState(null);
+  const openMember = board.members.find((m) => m._id === openMemberId);
   const isOwner = board.owner === user.id;
   const waiting = board.pendingInvites?.length ?? 0;
 
@@ -34,11 +35,16 @@ export default function MembersBar({ board, user, onInvited }) {
       <div>
         <ul aria-label="Members" className="flex flex-wrap gap-2">
           {board.members.map((m) => (
-            <li key={m._id} className="flex items-center gap-2 rounded-full bg-white/15 py-1 pr-3.5 pl-1 text-sm font-bold">
-              <span aria-hidden="true" className="grid size-7 place-items-center rounded-full text-brand-ink" style={{ background: pickFor(m._id, COLORS) }}>
-                {m.name.charAt(0).toUpperCase()}
-              </span>
-              {m._id === user.id ? `${m.name} (you)` : m.name}
+            <li key={m._id}>
+              <button
+                type="button"
+                onClick={() => setOpenMemberId(m._id)}
+                className="flex items-center gap-2 rounded-full bg-white/15 py-1 pr-3.5 pl-1 text-sm font-bold hover:bg-white/25 focus-visible:outline-white"
+              >
+                <Avatar person={m} online={online.includes(m._id)} />
+                {m._id === user.id ? `${m.name} (you)` : m.name}
+                {online.includes(m._id) && <span className="sr-only">, online</span>}
+              </button>
             </li>
           ))}
         </ul>
@@ -71,6 +77,16 @@ export default function MembersBar({ board, user, onInvited }) {
             </p>
           )}
         </div>
+      )}
+
+      {openMember && (
+        <MemberCard
+          member={openMember}
+          isYou={openMember._id === user.id}
+          isOwner={openMember._id === board.owner}
+          online={online.includes(openMember._id)}
+          onClose={() => setOpenMemberId(null)}
+        />
       )}
     </div>
   );

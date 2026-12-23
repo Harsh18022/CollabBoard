@@ -5,6 +5,7 @@ const User = require("../models/User");
 const Board = require("../models/Board");
 const Photo = require("../models/Photo");
 const protect = require("../middleware/auth");
+const { startAttempt, clearAttempts, sendTooMany } = require("../utils/attempts");
 
 const router = express.Router();
 
@@ -95,9 +96,14 @@ router.delete("/me/photo", async (req, res, next) => {
 router.put("/me/password", async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.body;
+    const key = `password:${req.userId}`;
+    const wait = startAttempt(key);
+    if (wait) return sendTooMany(res, wait);
+
     if (typeof currentPassword !== "string" || !(await bcrypt.compare(currentPassword, req.user.password))) {
       return res.status(400).json({ message: "Your current password isn't right" });
     }
+    clearAttempts(key);
     if (typeof newPassword !== "string" || newPassword.length < MIN_PASSWORD) {
       return res.status(400).json({ message: `Use at least ${MIN_PASSWORD} characters for the new password` });
     }

@@ -2,6 +2,7 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
+const { startAttempt, clearAttempts, sendTooMany } = require("../utils/attempts");
 
 const router = express.Router();
 
@@ -41,6 +42,14 @@ router.post("/register", async (req, res) => {
 router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
+    if (typeof email !== "string" || typeof password !== "string") {
+      return res.status(400).json({ message: "Invalid credentials" });
+    }
+
+    // Also counted for emails without an account, so the answer gives nothing away
+    const key = `login:${email.trim().toLowerCase()}`;
+    const wait = startAttempt(key);
+    if (wait) return sendTooMany(res, wait);
 
     const user = await User.findOne({ email });
     if (!user) {
@@ -51,6 +60,8 @@ router.post("/login", async (req, res) => {
     if (!isMatch) {
       return res.status(400).json({ message: "Invalid credentials" });
     }
+
+    clearAttempts(key);
 
     const token = jwt.sign(
       { id: user._id },

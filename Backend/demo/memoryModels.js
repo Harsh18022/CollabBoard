@@ -39,7 +39,7 @@ const User = {
 
 const publicUser = (id) => {
   const { _id, name, email, role, bio, photo } = users.find((u) => same(u._id, id));
-  return { _id, name, email, role, bio, photo, toString: () => String(_id) };
+  return { _id, name, email, role, bio, photo };
 };
 
 const populate = (board, field) => ({
@@ -117,6 +117,11 @@ const Task = {
     const task = findTask(id);
     tasks = tasks.filter((t) => t !== task);
     return task;
+  },
+  async updateMany({ boardId, assignee }, changes) {
+    for (const task of tasks) {
+      if (same(task.boardId, boardId) && same(task.assignee, assignee)) Object.assign(task, changes);
+    }
   },
   async deleteMany({ boardId }) {
     tasks = tasks.filter((t) => !same(t.boardId, boardId));

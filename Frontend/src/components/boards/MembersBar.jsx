@@ -83,7 +83,9 @@ export default function MembersBar({ board, user, online, onInvited }) {
         <MemberCard
           member={openMember}
           isYou={openMember._id === user.id}
+          boardId={board._id}
           isOwner={openMember._id === board.owner}
+          canRemove={isOwner && openMember._id !== user.id}
           online={online.includes(openMember._id)}
           onClose={() => setOpenMemberId(null)}
         />

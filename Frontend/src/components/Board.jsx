@@ -91,7 +91,7 @@ export default function Board() {
           <header className="brand-panel rounded-[2rem] px-5 py-6 text-white sm:rounded-[2.5rem] sm:px-9 sm:py-8">
             <HeaderBar />
             <BackLink />
-            {board && (
+            {ready && (
               <>
                 <h1 className="mt-1.5 text-3xl font-bold wrap-anywhere lg:text-4xl">{board.title}</h1>
                 <MembersBar board={board} user={user} online={online} onInvited={() => loadBoard().catch(() => {})} />
@@ -104,8 +104,8 @@ export default function Board() {
 
             {loadError && (
               <div role="alert" className="py-24 text-center">
-                <p className="text-lg font-bold">This board didn't open</p>
-                <p className="mt-1 font-medium text-brand-muted">{loadError}</p>
+                <p className="text-lg font-bold">{loadError.title}</p>
+                <p className="mt-1 font-medium text-brand-muted">{loadError.text}</p>
               </div>
             )}
 
@@ -174,7 +174,7 @@ export default function Board() {
           </button>
         )}
 
-        {openTask && (
+        {ready && openTask && (
           <TaskDialog
             key={openTask._id}
             task={openTask}

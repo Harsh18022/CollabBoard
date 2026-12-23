@@ -17,7 +17,7 @@ const activitySchema = new mongoose.Schema({
     type: String,
     enum: [
       "added", "deleted", "renamed", "moved", "assigned", "priority",
-      "dueDate", "dependencies", "description", "commented", "joined",
+      "dueDate", "dependencies", "description", "commented", "joined", "left", "removed",
     ],
     required: true,
   },

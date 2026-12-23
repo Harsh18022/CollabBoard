@@ -19,6 +19,8 @@ Online Status — See which members have the board open right now
 Board Chat — Message everyone on a board live, with history and unread counts
 Real-Time Sync — Socket.io broadcasts task changes instantly to every user viewing the same board — no refresh needed
 Team Collaboration — Invite collaborators by email; invitees must accept or decline before joining a board
+Member Management — Owners can remove members, and members can leave a board
+Sign-in Protection — Repeated wrong passwords lock an account's sign-in for a short time
 Access Control — Only board owners and accepted members can view or modify a board's tasks; only the owner can invite or delete the board
 ---
 Tech Stack

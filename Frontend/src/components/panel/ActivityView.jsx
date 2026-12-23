@@ -18,6 +18,8 @@ function describe({ type, value }, task) {
     case "description": return <>updated the description of {task}</>;
     case "commented": return <>commented on {task}</>;
     case "joined": return <>joined the board</>;
+    case "left": return <>left the board</>;
+    case "removed": return <>removed <b>{value}</b> from the board</>;
     default: return <>changed {task}</>;
   }
 }

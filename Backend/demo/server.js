@@ -27,7 +27,7 @@ app.use(express.json());
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: FRONTEND } });
 app.set("io", io);
-require("../socket")(io);
+require("../socket").setupSocket(io);
 
 app.use("/api/auth", require("../routes/auth"));
 app.use("/api/boards", require("../routes/boards"));

@@ -8,7 +8,7 @@ export default function useBoard(boardId) {
   const [board, setBoard] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [online, setOnline] = useState([]); // ids of members who have this board open
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState(null); // { title, text }
   const { logout } = useAuth();
 
   const loadBoard = useCallback(
@@ -27,7 +27,12 @@ export default function useBoard(boardId) {
   useEffect(() => {
     Promise.all([loadBoard(), loadTasks()]).catch((err) => {
       if (err.response?.status === 401) logout();
-      else setLoadError(err.response?.data?.message || "Check your connection, then reload the page.");
+      else {
+        setLoadError({
+          title: "This board didn't open",
+          text: err.response?.data?.message || "Check your connection, then reload the page.",
+        });
+      }
     });
   }, [loadBoard, loadTasks, logout]);
 
@@ -47,6 +52,13 @@ export default function useBoard(boardId) {
         if (presence.boardId === boardId) setOnline(presence.online);
       },
       disconnect: () => setOnline([]),
+      noAccess: (id) => {
+        if (id !== boardId) return;
+        setLoadError({
+          title: "You can't see this board any more",
+          text: "It was deleted, or you're no longer one of its members.",
+        });
+      },
     };
     for (const [event, handler] of Object.entries(handlers)) socket.on(event, handler);
     socket.connect();

@@ -1,6 +1,10 @@
 import { useState } from "react";
 import Modal from "../Modal";
 import { allowedDependencies } from "../../utils/dependencies";
+import { PRIORITIES } from "../../utils/taskMeta";
+
+const inputClass =
+  "mt-1.5 w-full rounded-xl border-2 border-brand-line bg-white px-3 py-2.5 font-semibold disabled:bg-brand-tab disabled:text-brand-muted";
 
 const errorText = (err, fallback) => err.response?.data?.message || fallback;
 
@@ -8,6 +12,8 @@ export default function TaskDialog({ task, tasks, columns, onSave, onDelete, onC
   const options = allowedDependencies(tasks, task._id);
   const [dependsOn, setDependsOn] = useState(task.dependsOn);
   const [status, setStatus] = useState(task.status);
+  const [priority, setPriority] = useState(task.priority ?? "medium");
+  const [dueDate, setDueDate] = useState(task.dueDate ?? "");
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -34,7 +40,13 @@ export default function TaskDialog({ task, tasks, columns, onSave, onDelete, onC
     e.preventDefault();
     const existing = dependsOn.filter((id) => options.some((t) => t._id === id));
     run(
-      () => onSave(task._id, { dependsOn: existing, status: willLock ? task.status : status }),
+      () =>
+        onSave(task._id, {
+          dependsOn: existing,
+          status: willLock ? task.status : status,
+          priority,
+          dueDate,
+        }),
       "Couldn't save the task. Try again."
     );
   };
@@ -43,6 +55,19 @@ export default function TaskDialog({ task, tasks, columns, onSave, onDelete, onC
     <Modal titleId="task-title" onClose={onClose}>
       <form onSubmit={handleSave}>
         <h2 id="task-title" className="text-xl font-bold wrap-anywhere">{task.title}</h2>
+
+        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+          <label className="font-bold">
+            Priority
+            <select value={priority} onChange={(e) => setPriority(e.target.value)} className={inputClass}>
+              {PRIORITIES.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+            </select>
+          </label>
+          <label className="font-bold">
+            Due date
+            <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} max="9999-12-31" className={inputClass} />
+          </label>
+        </div>
 
         <fieldset className="mt-5">
           <legend className="font-bold">Waits for</legend>
@@ -79,7 +104,7 @@ export default function TaskDialog({ task, tasks, columns, onSave, onDelete, onC
           value={willLock ? task.status : status}
           onChange={(e) => setStatus(e.target.value)}
           disabled={willLock}
-          className="mt-1.5 w-full rounded-xl border-2 border-brand-line bg-white px-3 py-2.5 font-semibold disabled:bg-brand-tab disabled:text-brand-muted"
+          className={inputClass}
         >
           {columns.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
         </select>

@@ -7,8 +7,10 @@ import socket from "../socket";
 import Column from "./Column";
 import Logo from "./Logo";
 import TaskCard from "./TaskCard";
+import AddTaskForm from "./boards/AddTaskForm";
 import MembersBar from "./boards/MembersBar";
 import TaskDialog from "./boards/TaskDialog";
+import { byUrgency } from "../utils/taskMeta";
 
 const COLUMNS = [
   { id: "todo", title: "To do", tint: "#E4ECFF", empty: "Add the first task above." },
@@ -22,8 +24,6 @@ export default function Board() {
   const [tasks, setTasks] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
-  const [newTaskTitle, setNewTaskTitle] = useState("");
-  const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -64,20 +64,16 @@ export default function Board() {
     };
   }, [boardId, loadTasks]);
 
-  const handleAddTask = async (e) => {
-    e.preventDefault();
-    const title = newTaskTitle.trim();
-    if (!title) return;
+  // Resolves to true when the task was added, so the form knows to clear itself
+  const handleAddTask = async (task) => {
     setError("");
-    setAdding(true);
     try {
-      await API.post("/tasks", { title, boardId });
-      setNewTaskTitle("");
+      await API.post("/tasks", { ...task, boardId });
       await loadTasks();
+      return true;
     } catch (err) {
       setError(err.response?.data?.message || "Couldn't add the task. Try again.");
-    } finally {
-      setAdding(false);
+      return false;
     }
   };
 
@@ -160,27 +156,13 @@ export default function Board() {
                 <div className="flex gap-3 overflow-x-auto rounded-3xl sm:gap-4 lg:grid lg:grid-cols-3 lg:overflow-visible">
                   {COLUMNS.map((column) => {
                     const columnTasks = tasks.filter((t) => t.status === column.id);
+                    if (column.id !== "done") columnTasks.sort(byUrgency);
                     return (
                       <Column
                         key={column.id}
                         column={column}
                         count={columnTasks.length}
-                        header={
-                          column.id === "todo" && (
-                            <form onSubmit={handleAddTask} className="mb-3 flex gap-2 rounded-2xl bg-white p-1.5 focus-within:ring-3 focus-within:ring-brand-blue">
-                              <input
-                                value={newTaskTitle}
-                                onChange={(e) => setNewTaskTitle(e.target.value)}
-                                placeholder="What needs to get done?"
-                                aria-label="New task"
-                                className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 font-medium placeholder:text-brand-muted focus:outline-none"
-                              />
-                              <button type="submit" disabled={adding} className="shrink-0 rounded-xl bg-brand-blue px-4 py-1.5 font-bold text-white hover:bg-brand-blue-deep disabled:opacity-75">
-                                Add
-                              </button>
-                            </form>
-                          )
-                        }
+                        header={column.id === "todo" && <AddTaskForm onAdd={handleAddTask} />}
                       >
                         {columnTasks.map((task, index) => (
                           <TaskCard

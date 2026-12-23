@@ -6,6 +6,7 @@ Features
 Authentication — JWT-based register/login with bcrypt password hashing
 Multiple Boards — Create and manage any number of independent boards
 Kanban Workflow — Drag-and-drop tasks across To Do / In Progress / Done columns
+Due Dates & Priority — Mark tasks high, medium or low and set a due date; urgent work sorts to the top and overdue tasks stand out
 Dependency Locking — Tasks stay locked (and undraggable) until their dependencies are marked complete
 Cycle Detection — DFS-based algorithm rejects circular dependency chains (e.g., A → B → A) at creation time
 Real-Time Sync — Socket.io broadcasts task changes instantly to every user viewing the same board — no refresh needed
@@ -83,7 +84,6 @@ Visit `http://localhost:5173` to use the app.
 ---
 Future Improvements
 Drag-and-drop reordering within the same column
-Due dates and priority labels on tasks
 Email notifications for invites (currently in-app only)
 Board-level activity log / audit trail
 ---

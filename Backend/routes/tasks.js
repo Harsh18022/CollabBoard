@@ -18,7 +18,7 @@ async function hasAccess(boardId, userId) {
 // CREATE task
 router.post("/", protect, async (req, res) => {
   try {
-    const { title, description, boardId, dependsOn } = req.body;
+    const { title, description, boardId, dependsOn, priority, dueDate } = req.body;
 
     const allowed = await hasAccess(boardId, req.userId);
     if (!allowed) return res.status(403).json({ message: "Access denied" });
@@ -36,6 +36,8 @@ router.post("/", protect, async (req, res) => {
       description,
       boardId,
       dependsOn: dependsOn || [],
+      priority,
+      dueDate,
     });
 
     const io = req.app.get("io");
@@ -81,7 +83,10 @@ router.put("/:id", protect, async (req, res) => {
       }
     }
 
-    const task = await Task.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const task = await Task.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
 
     const io = req.app.get("io");
     io.to(task.boardId.toString()).emit("taskUpdated");

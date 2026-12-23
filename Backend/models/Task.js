@@ -14,6 +14,17 @@ const taskSchema = new mongoose.Schema({
     enum: ["todo", "in-progress", "done"],
     default: "todo",
   },
+  priority: {
+    type: String,
+    enum: ["low", "medium", "high"],
+    default: "medium",
+  },
+  // A calendar day ("YYYY-MM-DD"), or "" when there is no due date
+  dueDate: {
+    type: String,
+    match: /^\d{4}-\d{2}-\d{2}$/,
+    default: "",
+  },
   boardId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: "Board",

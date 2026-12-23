@@ -18,7 +18,7 @@ export default function Modal({ titleId, onClose, children }) {
         onClose();
       }}
       aria-labelledby={titleId}
-      className="m-auto w-[calc(100%-2.5rem)] max-w-md rounded-3xl bg-white p-7 text-brand-ink backdrop:bg-brand-ink/50"
+      className="m-auto w-[calc(100%-2.5rem)] max-w-md rounded-3xl bg-white p-5 text-brand-ink backdrop:bg-brand-ink/50 sm:p-7"
     >
       {children}
     </dialog>

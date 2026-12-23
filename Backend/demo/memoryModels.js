@@ -74,12 +74,14 @@ const findTask = (id) => tasks.find((t) => same(t._id, id)) ?? null;
 const Task = {
   find: async ({ boardId }) => tasks.filter((t) => same(t.boardId, boardId)),
   findById: async (id) => findTask(id),
-  async create({ title, description = "", status = "todo", boardId, dependsOn }) {
+  async create({ title, description = "", status = "todo", priority = "medium", dueDate = "", boardId, dependsOn }) {
     const task = {
       _id: new Types.ObjectId(),
       title,
       description,
       status,
+      priority,
+      dueDate,
       boardId: toId(boardId),
       dependsOn: toIds(dependsOn),
       toObject() {
@@ -92,7 +94,7 @@ const Task = {
   },
   async findByIdAndUpdate(id, changes) {
     const task = findTask(id);
-    for (const field of ["title", "description", "status"]) {
+    for (const field of ["title", "description", "status", "priority", "dueDate"]) {
       if (field in changes) task[field] = changes[field];
     }
     if (changes.dependsOn) task.dependsOn = toIds(changes.dependsOn);

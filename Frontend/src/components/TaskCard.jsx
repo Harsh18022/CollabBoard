@@ -1,4 +1,21 @@
 import { Draggable } from "@hello-pangea/dnd";
+import { dueLabel } from "../utils/taskMeta";
+
+const DUE_TONES = {
+  late: "bg-red-100 text-red-800",
+  soon: "bg-amber-100 text-amber-900",
+  calm: "bg-brand-card text-brand-ink",
+};
+
+// Medium is the everyday case, so only high and low are called out
+const PRIORITY_TAGS = {
+  high: { text: "High priority", tone: "bg-[#FFDCE3] text-[#8F1D38]" },
+  low: { text: "Low priority", tone: "bg-brand-card text-brand-muted" },
+};
+
+const Tag = ({ tone, children }) => (
+  <span className={`rounded-lg px-2 py-0.5 text-sm font-bold ${tone}`}>{children}</span>
+);
 
 const LockIcon = () => (
   <svg viewBox="0 0 24 24" className="mt-0.5 size-5 shrink-0 text-amber-700" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Locked">
@@ -8,6 +25,9 @@ const LockIcon = () => (
 );
 
 export default function TaskCard({ task, index, waitingFor, unlocks, onEdit }) {
+  const due = dueLabel(task);
+  const priority = task.status === "done" ? undefined : PRIORITY_TAGS[task.priority];
+
   return (
     <Draggable draggableId={task._id} index={index} isDragDisabled={task.isLocked}>
       {(provided, snapshot) => (
@@ -39,13 +59,19 @@ export default function TaskCard({ task, index, waitingFor, unlocks, onEdit }) {
               </svg>
             </button>
           </div>
+          {(due || priority) && (
+            <p className="mt-1.5 flex flex-wrap gap-1.5">
+              {priority && <Tag tone={priority.tone}>{priority.text}</Tag>}
+              {due && <Tag tone={DUE_TONES[due.tone]}>{due.text}</Tag>}
+            </p>
+          )}
           {waitingFor.length > 0 && (
-            <p className="mt-1 pr-2 text-sm font-semibold wrap-anywhere text-amber-900">
+            <p className="mt-1.5 pr-2 text-sm font-semibold wrap-anywhere text-amber-900">
               Waiting for {waitingFor.map((t) => t.title).join(", ")}
             </p>
           )}
           {unlocks > 0 && (
-            <p className="mt-1 text-sm font-semibold text-brand-blue">
+            <p className="mt-1.5 text-sm font-semibold text-brand-blue">
               Finishing this helps unlock {unlocks} {unlocks === 1 ? "task" : "tasks"}
             </p>
           )}

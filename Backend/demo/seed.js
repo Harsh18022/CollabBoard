@@ -2,10 +2,25 @@ const bcrypt = require("bcryptjs");
 const { User, Board, Task } = require("./memoryModels");
 const demoUsers = require("./demo-users.json");
 
+// "YYYY-MM-DD" for a day counted from today, so the demo never looks out of date
+function day(offset) {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 async function addTasks(boardId, list) {
   const ids = {};
-  for (const { title, status, after = [] } of list) {
-    const task = await Task.create({ title, status, boardId, dependsOn: after.map((t) => ids[t]) });
+  for (const { title, status, priority, due, after = [] } of list) {
+    const task = await Task.create({
+      title,
+      status,
+      priority,
+      dueDate: due === undefined ? "" : day(due),
+      boardId,
+      dependsOn: after.map((t) => ids[t]),
+    });
     ids[title] = task._id;
   }
 }
@@ -23,12 +38,12 @@ module.exports = async function seed() {
     members: [id.you, id.meera, id.kabir],
   });
   await addTasks(fest._id, [
-    { title: "Fix the budget", status: "done" },
-    { title: "Book the auditorium", status: "in-progress", after: ["Fix the budget"] },
-    { title: "Design the poster", status: "in-progress" },
-    { title: "Print posters", status: "todo", after: ["Book the auditorium", "Design the poster"] },
-    { title: "Call sponsors", status: "todo" },
-    { title: "Open registrations", status: "todo", after: ["Book the auditorium"] },
+    { title: "Fix the budget", status: "done", due: -4 },
+    { title: "Book the auditorium", status: "in-progress", priority: "high", due: 0, after: ["Fix the budget"] },
+    { title: "Design the poster", status: "in-progress", due: 1 },
+    { title: "Print posters", status: "todo", due: 5, after: ["Book the auditorium", "Design the poster"] },
+    { title: "Call sponsors", status: "todo", priority: "high", due: -1 },
+    { title: "Open registrations", status: "todo", priority: "low", due: 9, after: ["Book the auditorium"] },
   ]);
 
   const site = await Board.create({ title: "Portfolio website", owner: id.you, members: [id.you] });

@@ -1,0 +1,5 @@
+[
+  { "key": "you", "name": "Aarav", "email": "demo@example.com", "password": "collab-demo-8816" },
+  { "key": "meera", "name": "Meera", "email": "meera@example.com", "password": "collab-demo-8816" },
+  { "key": "kabir", "name": "Kabir", "email": "kabir@example.com", "password": "collab-demo-8816" }
+]

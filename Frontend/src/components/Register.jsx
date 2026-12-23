@@ -16,7 +16,7 @@ export default function Register() {
     setError("");
     setPending(true);
     try {
-      await API.post("/auth/register", formData);
+      await API.post("/auth/register", formData, { retry: true });
       navigate("/login", { state: { newAccountEmail: formData.email } });
     } catch (err) {
       setError(

@@ -6,6 +6,7 @@ import Register from "./components/Register";
 import Board from "./components/Board";
 import BoardsList from "./components/BoardsList";
 import Profile from "./components/Profile";
+import ServerNotice from "./components/ServerNotice";
 
 function ProtectedRoute({ children }) {
   const { user } = useAuth();
@@ -52,6 +53,7 @@ function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <ServerNotice />
         <AppRoutes />
       </AuthProvider>
     </BrowserRouter>

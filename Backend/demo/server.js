@@ -39,6 +39,7 @@ const io = new Server(server, { cors: { origin: FRONTEND } });
 app.set("io", io);
 require("../socket").setupSocket(io);
 
+app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", require("../routes/auth"));
 app.use("/api/boards", require("../routes/boards"));
 app.use("/api/tasks", require("../routes/tasks"));

@@ -19,7 +19,7 @@ export default function Login() {
     setError("");
     setPending(true);
     try {
-      const res = await API.post("/auth/login", formData);
+      const res = await API.post("/auth/login", formData, { retry: true });
       login(res.data.user, res.data.token);
       navigate("/boards");
     } catch (err) {

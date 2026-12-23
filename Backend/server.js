@@ -43,6 +43,7 @@ const photoRoutes = require("./routes/photos");
 const aiRoutes = require("./routes/ai");
 const protect = require("./middleware/auth");
 
+app.get("/api/health", (req, res) => res.json({ ok: true }));
 app.use("/api/auth", authRoutes);
 app.use("/api/boards", boardRoutes);
 app.use("/api/tasks", taskRoutes);

@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
+import API from "../../api/axios";
 import Logo from "../Logo";
 import CollabScene from "./CollabScene";
 
@@ -23,6 +25,11 @@ const tabClass = ({ isActive }) =>
 export default function AuthLayout() {
   const { pathname } = useLocation();
   const copy = COPY[pathname] ?? COPY["/login"];
+
+  // Starts a sleeping server while the person is still typing
+  useEffect(() => {
+    API.get("/health", { repeated: true }).catch(() => {});
+  }, []);
 
   return (
     <div className="brand-page min-h-dvh bg-brand-wash font-brand text-brand-ink lg:grid lg:place-items-center lg:p-8">

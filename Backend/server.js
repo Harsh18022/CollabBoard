@@ -40,6 +40,7 @@ const commentRoutes = require("./routes/comments");
 const activityRoutes = require("./routes/activity");
 const userRoutes = require("./routes/users");
 const photoRoutes = require("./routes/photos");
+const aiRoutes = require("./routes/ai");
 const protect = require("./middleware/auth");
 
 app.use("/api/auth", authRoutes);
@@ -50,6 +51,7 @@ app.use("/api/comments", commentRoutes);
 app.use("/api/activity", activityRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/photos", photoRoutes);
+app.use("/api/ai", aiRoutes);
 
 app.get("/api/protected-test", protect, (req, res) => {
   res.json({ message: "You are authenticated!", userId: req.userId });

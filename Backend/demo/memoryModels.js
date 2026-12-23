@@ -83,9 +83,9 @@ const findTask = (id) => tasks.find((t) => same(t._id, id)) ?? null;
 const Task = {
   find: async ({ boardId }) => tasks.filter((t) => same(t.boardId, boardId)),
   findById: async (id) => findTask(id),
-  async create({ title, description = "", status = "todo", priority = "medium", dueDate = "", assignee = null, boardId, dependsOn }) {
+  async create({ _id = new Types.ObjectId(), title, description = "", status = "todo", priority = "medium", dueDate = "", assignee = null, boardId, dependsOn }) {
     const task = {
-      _id: new Types.ObjectId(),
+      _id,
       title,
       description,
       status,
@@ -118,6 +118,7 @@ const Task = {
     tasks = tasks.filter((t) => t !== task);
     return task;
   },
+  insertMany: (list) => Promise.all(list.map((task) => Task.create(task))),
   async updateMany({ boardId, assignee }, changes) {
     for (const task of tasks) {
       if (same(task.boardId, boardId) && same(task.assignee, assignee)) Object.assign(task, changes);
@@ -168,6 +169,15 @@ function feedModel(defaults = {}) {
   };
 }
 
+const usage = new Map();
+
+const AiUsage = {
+  async findOneAndUpdate({ key }, { $inc }) {
+    usage.set(key, (usage.get(key) ?? 0) + $inc.count);
+    return { key, count: usage.get(key) };
+  },
+};
+
 const photos = new Map();
 
 const Photo = {
@@ -180,4 +190,4 @@ const Message = feedModel();
 const Comment = feedModel();
 const Activity = feedModel({ taskId: null, taskTitle: "", value: "" });
 
-module.exports = { User, Board, Task, Message, Comment, Activity, Photo };
+module.exports = { User, Board, Task, Message, Comment, Activity, Photo, AiUsage };

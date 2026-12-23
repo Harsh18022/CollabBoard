@@ -1,8 +1,12 @@
 // Demo server: the real routes and live sync, with sample data kept in memory.
-// It never reads .env or connects to MongoDB. Restarting resets everything.
+// It never connects to MongoDB, and takes only GROQ_API_KEY from .env, so AI
+// planning works here too. Restarting resets everything.
 //
 //   npm run demo      (sign-in details: demo/demo-users.json)
 const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+const dotenv = require("dotenv");
 const http = require("http");
 const express = require("express");
 const cors = require("cors");
@@ -11,6 +15,12 @@ const models = require("./memoryModels");
 
 const PORT = 5000;
 const FRONTEND = "http://localhost:5173";
+
+const envFile = path.join(__dirname, "..", ".env");
+if (fs.existsSync(envFile)) {
+  const { GROQ_API_KEY } = dotenv.parse(fs.readFileSync(envFile));
+  if (GROQ_API_KEY) process.env.GROQ_API_KEY = GROQ_API_KEY;
+}
 
 process.env.JWT_SECRET = crypto.randomBytes(32).toString("hex");
 
@@ -37,6 +47,7 @@ app.use("/api/comments", require("../routes/comments"));
 app.use("/api/activity", require("../routes/activity"));
 app.use("/api/users", require("../routes/users"));
 app.use("/api/photos", require("../routes/photos"));
+app.use("/api/ai", require("../routes/ai"));
 
 server.on("error", (err) => {
   if (err.code !== "EADDRINUSE") throw err;

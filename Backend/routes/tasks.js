@@ -1,4 +1,5 @@
 const express = require("express");
+const { Types } = require("mongoose");
 const Task = require("../models/Task");
 const Comment = require("../models/Comment");
 const User = require("../models/User");
@@ -9,6 +10,7 @@ const { logActivity, describeChanges } = require("../utils/activity");
 
 const router = express.Router();
 
+const MAX_BULK = 15;
 const NOT_A_MEMBER = "Pick someone who is on this board";
 
 // Everything else on a task (its board, its comment count) is set by the server
@@ -57,6 +59,37 @@ router.post("/", protect, async (req, res) => {
     await logActivity(req, boardId, { type: "added", taskId: task._id, taskTitle: task.title });
 
     res.status(201).json(task);
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// ADD several tasks at once, such as an accepted AI plan. `after` holds the
+// positions of earlier tasks in the list that a task waits for
+router.post("/bulk", protect, async (req, res) => {
+  try {
+    const { boardId, tasks } = req.body;
+    if (!(await hasAccess(boardId, req.userId))) return res.status(403).json({ message: "Access denied" });
+    if (!Array.isArray(tasks) || tasks.length === 0 || tasks.length > MAX_BULK) {
+      return res.status(400).json({ message: `Add between 1 and ${MAX_BULK} tasks at a time` });
+    }
+    for (const id of new Set(tasks.map((t) => t?.assignee).filter(Boolean))) {
+      if (!(await hasAccess(boardId, id))) return res.status(400).json({ message: NOT_A_MEMBER });
+    }
+
+    const ids = tasks.map(() => new Types.ObjectId());
+    const rows = tasks.map((task, i) => {
+      const { title, description, priority, dueDate, assignee, after = [] } = task ?? {};
+      // Only earlier tasks, so a loop is impossible
+      const waitsFor = Array.isArray(after) ? after.filter((p) => Number.isInteger(p) && p >= 0 && p < i) : [];
+      return { _id: ids[i], boardId, title, description, priority, dueDate, assignee, dependsOn: waitsFor.map((p) => ids[p]) };
+    });
+    // Checks every task before saving any of them
+    await Task.insertMany(rows);
+
+    req.app.get("io").to(boardId.toString()).emit("taskUpdated");
+    await logActivity(req, boardId, { type: "planned", value: String(rows.length) });
+    res.status(201).json({ added: rows.length });
   } catch (err) {
     sendError(res, err);
   }

@@ -14,6 +14,7 @@ Task Details & Comments — Describe a task and discuss it in live comments
 Activity Log — See who changed what on a board, and when
 Search & Filters — Find tasks by name, description, priority or due date
 Calendar View — See due dates month by month
+Plan with AI — Describe a goal and get a suggested task list to edit before adding (free Groq models, optional)
 Assigning & My Tasks — Give a task to a board member and filter the board to your own work
 Online Status — See which members have the board open right now
 Board Chat — Message everyone on a board live, with history and unread counts
@@ -79,6 +80,7 @@ Create a `.env` file in `backend/`:
 MONGO_URI=your_mongodb_connection_string
 PORT=5000
 JWT_SECRET=your_random_secret_string
+GROQ_API_KEY=optional_key_for_plan_with_ai
 ```
 Run the server:
 ```bash

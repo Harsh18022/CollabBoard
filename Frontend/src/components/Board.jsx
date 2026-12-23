@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import API from "../api/axios";
 import { useAuth } from "../context/AuthContext";
@@ -12,6 +12,7 @@ import BoardToolbar from "./boards/BoardToolbar";
 import CalendarView from "./boards/CalendarView";
 import KanbanView from "./boards/KanbanView";
 import MembersBar from "./boards/MembersBar";
+import PlanDialog from "./boards/PlanDialog";
 import TaskDialog from "./boards/TaskDialog";
 import ChatView from "./chat/ChatView";
 import ActivityView from "./panel/ActivityView";
@@ -29,8 +30,17 @@ export default function Board() {
   const [onlyMine, setOnlyMine] = useState(false);
   const [filters, setFilters] = useState(NO_FILTERS);
   const [panel, setPanel] = useState(null); // null | chat | activity
+  const [aiAvailable, setAiAvailable] = useState(false);
+  const [planning, setPlanning] = useState(false);
   const chatButtonRef = useRef(null);
   const chat = useBoardChat(boardId, user.id, panel === "chat");
+
+  // Without an AI key on the server the button simply isn't offered
+  useEffect(() => {
+    API.get("/ai")
+      .then(({ data }) => setAiAvailable(data.available))
+      .catch(() => {});
+  }, []);
 
   const showPanel = (next) => {
     if (panel === "chat") chat.markRead();
@@ -51,6 +61,13 @@ export default function Board() {
       setError(err.response?.data?.message || "Couldn't add the task. Try again.");
       return false;
     }
+  };
+
+  const handleAddPlan = async (planned) => {
+    await API.post("/tasks/bulk", { boardId, tasks: planned });
+    await loadTasks();
+    setFilters(NO_FILTERS);
+    setOnlyMine(false);
   };
 
   const handleMoveTask = async (id, status) => {
@@ -124,6 +141,7 @@ export default function Board() {
                   shown={visibleTasks.length}
                   total={inScope.length}
                   onActivity={() => showPanel("activity")}
+                  onPlan={aiAvailable ? () => setPlanning(true) : undefined}
                 />
                 {/* A white slab with a blue edge, like the board on the sign-in page */}
                 <div className="rounded-[2rem] bg-white p-3 shadow-[0_10px_0_#5B8CFF,0_34px_50px_-24px_rgb(33_68_184/0.55)] sm:p-4">
@@ -172,6 +190,16 @@ export default function Board() {
             Chat
             {chat.unread > 0 && <UnreadBadge count={chat.unread} />}
           </button>
+        )}
+
+        {ready && planning && (
+          <PlanDialog
+            boardId={boardId}
+            members={board.members}
+            userId={user.id}
+            onAdd={handleAddPlan}
+            onClose={() => setPlanning(false)}
+          />
         )}
 
         {ready && openTask && (

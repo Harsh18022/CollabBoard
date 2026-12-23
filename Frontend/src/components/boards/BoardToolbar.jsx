@@ -21,7 +21,7 @@ function Toggle({ label, value, options, onChange }) {
 
 const selectClass = "h-11 min-w-0 flex-1 rounded-2xl bg-white px-3 text-sm font-bold sm:flex-none";
 
-export default function BoardToolbar({ view, onView, onlyMine, onOnlyMine, myCount, filters, onFilters, shown, total, onActivity }) {
+export default function BoardToolbar({ view, onView, onlyMine, onOnlyMine, myCount, filters, onFilters, shown, total, onActivity, onPlan }) {
   const set = (e) => onFilters({ ...filters, [e.target.name]: e.target.value });
 
   return (
@@ -42,6 +42,11 @@ export default function BoardToolbar({ view, onView, onlyMine, onOnlyMine, myCou
         <button type="button" onClick={onActivity} className="h-11 rounded-2xl bg-white px-4 text-sm font-bold text-brand-blue hover:bg-brand-card">
           Activity
         </button>
+        {onPlan && (
+          <button type="button" onClick={onPlan} className="h-11 rounded-2xl bg-[#FFC44D] px-4 text-sm font-bold text-brand-ink hover:bg-[#FFB52E]">
+            Plan with AI
+          </button>
+        )}
         <div className="flex w-full flex-wrap gap-2.5 lg:ml-auto lg:w-auto lg:flex-nowrap">
           <input
             type="search"

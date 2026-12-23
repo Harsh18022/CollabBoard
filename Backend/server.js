@@ -8,14 +8,19 @@ require("dotenv").config();
 
 const app = express();
 
-// Single CORS config, restricted to production frontend
-app.use(cors({ origin: "https://collab-board-sigma.vercel.app" }));
+// Production frontend + local Vite dev server
+const allowedOrigins = [
+  "https://collab-board-sigma.vercel.app",
+  "http://localhost:5173",
+];
+
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 const server = http.createServer(app);
 
 const io = new Server(server, {
-  cors: { origin: "https://collab-board-sigma.vercel.app" },
+  cors: { origin: allowedOrigins },
 });
 
 app.set("io", io);

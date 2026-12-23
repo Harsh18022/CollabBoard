@@ -70,6 +70,17 @@ router.put("/:id", protect, async (req, res) => {
     const allowed = await hasAccess(existingTask.boardId, req.userId);
     if (!allowed) return res.status(403).json({ message: "Access denied" });
 
+    // Reject a dependency change that would lock tasks in a loop
+    if (req.body.dependsOn) {
+      const boardTasks = await Task.find({ boardId: existingTask.boardId });
+      const updatedTasks = boardTasks.map((t) =>
+        t._id.equals(existingTask._id) ? { _id: t._id, dependsOn: req.body.dependsOn } : t
+      );
+      if (hasCycle(updatedTasks)) {
+        return res.status(400).json({ message: "These tasks would wait for each other. Pick a different one." });
+      }
+    }
+
     const task = await Task.findByIdAndUpdate(req.params.id, req.body, { new: true });
 
     const io = req.app.get("io");

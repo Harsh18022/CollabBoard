@@ -1,19 +1,81 @@
-@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@500..700&display=swap');
 
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #0F1115;
-  --color-panel: #1A1D24;
-  --color-border: #2A2E38;
-  --color-teal: #2DD4BF;
-  --color-amber: #F5A623;
-  --font-display: "Space Grotesk", sans-serif;
-  --font-body: "Inter", sans-serif;
+  --color-brand-wash: #E9F0FE;
+  --color-brand-ink: #16204F;
+  --color-brand-muted: #56628A;
+  --color-brand-blue: #2160E8;
+  --color-brand-blue-deep: #174BC0;
+  --color-brand-line: #9DB4E6;
+  --color-brand-tab: #F5F8FE;
+  --color-brand-card: #E8EEFA;
+  --font-brand: "Quicksand", sans-serif;
 }
 
 body {
-  background-color: var(--color-ink);
-  color: #E5E7EB;
-  font-family: var(--font-body);
+  background-color: var(--color-brand-wash);
+  color: var(--color-brand-ink);
+  font-family: var(--font-brand);
+}
+
+/* Blue panel behind page headers and the sign-in artwork */
+.brand-panel {
+  background: linear-gradient(168deg, #3B82FF 0%, #2F6BEB 28%, #2244B8 62%, #14127A 100%);
+}
+
+@layer base {
+  .brand-page :is(a, button):focus-visible {
+    outline: 3px solid var(--color-brand-blue);
+    outline-offset: 3px;
+  }
+}
+
+/* White corner that gives the blue panel its rounded bottom-right edge */
+.auth-notch {
+  position: absolute;
+  right: -1px;
+  bottom: 0;
+  width: calc(3.5rem + 1px);
+  height: 3.5rem;
+  background: radial-gradient(circle at 0 0, transparent calc(3.5rem - 0.5px), #fff 3.5rem);
+}
+
+.auth-card {
+  box-shadow: 0 18px 40px -18px rgb(33 68 184 / 0.35);
+}
+
+.auth-card-body {
+  box-shadow: 0 -6px 14px -8px rgb(33 68 184 / 0.22);
+}
+
+@media (min-width: 64rem) {
+  /* Blue only reaches under the white panel far enough to fill its corner */
+  .auth-shell {
+    background-color: #fff;
+    background-size: calc(50% + 4rem) 100%;
+    background-repeat: no-repeat;
+    box-shadow: 0 28px 60px -24px rgb(20 18 122 / 0.4);
+  }
+}
+
+/* Plays once: a task is pushed from Doing into Done, then ticked off */
+@media (prefers-reduced-motion: no-preference) {
+  .scene-move {
+    animation: scene-move 1.5s 0.7s cubic-bezier(0.45, 0, 0.2, 1) backwards;
+  }
+
+  .scene-tick {
+    animation: scene-tick 0.45s 2.15s cubic-bezier(0.3, 1.6, 0.5, 1) backwards;
+  }
+}
+
+/* One column (94 units) back along the isometric x axis */
+@keyframes scene-move {
+  from { transform: translate(-81.4px, -47px); }
+}
+
+@keyframes scene-tick {
+  from { transform: scale(0); }
 }

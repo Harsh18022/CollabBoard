@@ -1,90 +1,109 @@
-import { useState, useEffect } from "react";
-import { DragDropContext, Droppable, Draggable } from "@hello-pangea/dnd";
+import { useState, useEffect, useCallback } from "react";
+import { DragDropContext } from "@hello-pangea/dnd";
+import { useNavigate, useParams, Link } from "react-router-dom";
 import API from "../api/axios";
 import { useAuth } from "../context/AuthContext";
-import { useNavigate, useParams, Link } from "react-router-dom";
 import socket from "../socket";
+import Column from "./Column";
+import Logo from "./Logo";
+import TaskCard from "./TaskCard";
+import MembersBar from "./boards/MembersBar";
+import TaskDialog from "./boards/TaskDialog";
 
 const COLUMNS = [
-  { id: "todo", title: "To Do", dot: "bg-gray-400" },
-  { id: "in-progress", title: "In Progress", dot: "bg-teal" },
-  { id: "done", title: "Done", dot: "bg-green-500" },
+  { id: "todo", title: "To do", tint: "#E4ECFF", empty: "Add the first task above." },
+  { id: "in-progress", title: "In progress", tint: "#D3E1FF", empty: "Drag a task here when you start it." },
+  { id: "done", title: "Done", tint: "#D3F4E2", empty: "Finished tasks land here." },
 ];
 
 export default function Board() {
   const { boardId } = useParams();
-  const [tasks, setTasks] = useState([]);
-  const [newTaskTitle, setNewTaskTitle] = useState("");
   const [board, setBoard] = useState(null);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteMsg, setInviteMsg] = useState("");
+  const [tasks, setTasks] = useState([]);
+  const [loadError, setLoadError] = useState("");
+  const [error, setError] = useState("");
+  const [newTaskTitle, setNewTaskTitle] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  const fetchBoard = async () => {
-    try {
-      const res = await API.get(`/boards/${boardId}`);
-      setBoard(res.data);
-    } catch (err) {
-      console.error("Failed to fetch board", err);
-    }
-  };
-
-  const fetchTasks = async () => {
-    try {
-      const res = await API.get(`/tasks/board/${boardId}`);
-      setTasks(res.data);
-    } catch (err) {
-      console.error("Failed to fetch tasks", err);
-    }
-  };
+  const loadBoard = useCallback(
+    () => API.get(`/boards/${boardId}`).then((res) => setBoard(res.data)),
+    [boardId]
+  );
+  const loadTasks = useCallback(
+    () =>
+      API.get(`/tasks/board/${boardId}`).then((res) =>
+        // A finished task stays finished even if one it waited for is reopened
+        setTasks(res.data.map((t) => ({ ...t, isLocked: t.isLocked && t.status !== "done" })))
+      ),
+    [boardId]
+  );
 
   useEffect(() => {
-    fetchTasks();
-    fetchBoard();
-    socket.emit("joinBoard", boardId);
-    socket.on("taskUpdated", fetchTasks);
-    return () => socket.off("taskUpdated", fetchTasks);
-  }, [boardId]);
+    Promise.all([loadBoard(), loadTasks()]).catch((err) => {
+      if (err.response?.status === 401) logout();
+      else setLoadError(err.response?.data?.message || "Check your connection, then reload the page.");
+    });
+  }, [loadBoard, loadTasks, logout]);
+
+  useEffect(() => {
+    const refresh = () => loadTasks().catch((err) => console.error("Failed to refresh tasks", err));
+    // A dropped connection leaves the room, so join again and catch up
+    const rejoin = () => {
+      socket.emit("joinBoard", boardId);
+      refresh();
+    };
+    if (socket.connected) socket.emit("joinBoard", boardId);
+    socket.on("connect", rejoin);
+    socket.on("taskUpdated", refresh);
+    return () => {
+      socket.off("connect", rejoin);
+      socket.off("taskUpdated", refresh);
+    };
+  }, [boardId, loadTasks]);
 
   const handleAddTask = async (e) => {
     e.preventDefault();
-    if (!newTaskTitle.trim()) return;
+    const title = newTaskTitle.trim();
+    if (!title) return;
+    setError("");
+    setAdding(true);
     try {
-      await API.post("/tasks", { title: newTaskTitle, boardId });
+      await API.post("/tasks", { title, boardId });
       setNewTaskTitle("");
-      fetchTasks();
+      await loadTasks();
     } catch (err) {
-      console.error("Failed to create task", err);
+      setError(err.response?.data?.message || "Couldn't add the task. Try again.");
+    } finally {
+      setAdding(false);
     }
   };
 
-  const handleInvite = async (e) => {
-    e.preventDefault();
-    setInviteMsg("");
-    try {
-      await API.post(`/boards/${boardId}/members`, { email: inviteEmail });
-      setInviteMsg("Member added!");
-      setInviteEmail("");
-      fetchBoard();
-    } catch (err) {
-      setInviteMsg(err.response?.data?.message || "Failed to add member");
-    }
-  };
-
-  const handleDragEnd = async (result) => {
-    const { source, destination, draggableId } = result;
+  const handleDragEnd = async ({ source, destination, draggableId }) => {
     if (!destination || source.droppableId === destination.droppableId) return;
-
-    const task = tasks.find((t) => t._id === draggableId);
-    if (task.isLocked) return;
-
+    const status = destination.droppableId;
+    setError("");
+    // Move the card right away; the reload brings back the new lock states
+    setTasks((list) => list.map((t) => (t._id === draggableId ? { ...t, status } : t)));
     try {
-      await API.put(`/tasks/${draggableId}`, { status: destination.droppableId });
-      fetchTasks();
+      await API.put(`/tasks/${draggableId}`, { status });
+      await loadTasks();
     } catch (err) {
-      console.error("Failed to update task", err);
+      setTasks((list) => list.map((t) => (t._id === draggableId ? { ...t, status: source.droppableId } : t)));
+      setError(err.response?.data?.message || "Couldn't move the task. Try again.");
     }
+  };
+
+  const handleSaveTask = async (id, changes) => {
+    await API.put(`/tasks/${id}`, changes);
+    await loadTasks();
+  };
+
+  const handleDeleteTask = async (id) => {
+    await API.delete(`/tasks/${id}`);
+    await loadTasks();
   };
 
   const handleLogout = () => {
@@ -92,145 +111,108 @@ export default function Board() {
     navigate("/login");
   };
 
+  const editingTask = tasks.find((t) => t._id === editingId);
+  const waitingFor = (task) =>
+    task.isLocked ? tasks.filter((t) => task.dependsOn.includes(t._id) && t.status !== "done") : [];
+  const unlocks = (task) =>
+    task.status === "done" ? 0 : tasks.filter((t) => t.dependsOn.includes(task._id) && t.status !== "done").length;
+
   return (
-    <div className="min-h-screen bg-ink px-6 py-6">
-      <Link to="/boards" className="text-gray-500 text-sm hover:text-teal transition">
-        ← Back to Boards
-      </Link>
-
-      {/* Header */}
-      <div className="flex items-center justify-between mb-4 mt-2">
-        <div>
-          <h1 className="font-display text-2xl font-bold text-white">CollabBoard</h1>
-          <p className="text-gray-500 text-sm">Welcome back, {user?.name}</p>
-        </div>
-        <button
-          onClick={handleLogout}
-          className="text-sm text-gray-400 border border-border rounded-lg px-4 py-2 hover:bg-panel transition"
-        >
-          Logout
-        </button>
-      </div>
-
-      {/* Invite members */}
-      <div className="mb-6">
-        <form onSubmit={handleInvite} className="flex gap-2 max-w-md">
-          <input
-            type="email"
-            value={inviteEmail}
-            onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder="Invite by email"
-            className="flex-1 bg-panel border border-border rounded-lg px-3 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-teal transition"
-          />
-          <button
-            type="submit"
-            className="bg-panel border border-border text-teal text-sm px-4 rounded-lg hover:border-teal transition"
-          >
-            Invite
-          </button>
-        </form>
-        {inviteMsg && <p className="text-xs text-gray-400 mt-1">{inviteMsg}</p>}
-
-        {board?.members?.length > 0 && (
-          <div className="flex gap-2 mt-2">
-            {board.members.map((m) => (
-              <span
-                key={m._id}
-                className="text-xs bg-panel border border-border rounded-full px-3 py-1 text-gray-400"
-              >
-                {m.name}
-              </span>
-            ))}
+    <div className="brand-page min-h-dvh bg-brand-wash font-brand text-brand-ink">
+      <div className="mx-auto max-w-[1320px] p-3 pb-12 sm:p-6 sm:pb-16">
+        <header className="brand-panel rounded-[2rem] px-5 py-6 text-white sm:rounded-[2.5rem] sm:px-9 sm:py-8">
+          <div className="flex items-center justify-between gap-4">
+            <Logo />
+            <button type="button" onClick={handleLogout} className="rounded-xl bg-white/15 px-4 py-2 text-sm font-bold hover:bg-white/25 focus-visible:outline-white">
+              Log out
+            </button>
           </div>
-        )}
+          <Link to="/boards" className="mt-7 inline-flex items-center gap-1.5 rounded-md text-sm font-bold text-blue-50 hover:underline focus-visible:outline-white">
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+            All boards
+          </Link>
+          {board && (
+            <>
+              <h1 className="mt-1.5 text-3xl font-bold wrap-anywhere lg:text-4xl">{board.title}</h1>
+              <MembersBar board={board} user={user} onInvited={() => loadBoard().catch(() => {})} />
+            </>
+          )}
+        </header>
+
+        <main className="mt-6">
+          {error && <p role="alert" className="mb-5 rounded-xl bg-red-100 px-4 py-3 font-semibold text-red-800">{error}</p>}
+
+          {loadError && (
+            <div role="alert" className="py-24 text-center">
+              <p className="text-lg font-bold">This board didn't open</p>
+              <p className="mt-1 font-medium text-brand-muted">{loadError}</p>
+            </div>
+          )}
+
+          {!board && !loadError && <p role="status" className="py-24 text-center font-semibold text-brand-muted">Loading the board…</p>}
+
+          {board && !loadError && (
+            <DragDropContext onDragEnd={handleDragEnd}>
+              {/* A white slab with a blue edge, like the board on the sign-in page */}
+              <div className="rounded-[2rem] bg-white p-3 shadow-[0_10px_0_#5B8CFF,0_34px_50px_-24px_rgb(33_68_184/0.55)] sm:p-4">
+                <div className="flex gap-3 overflow-x-auto rounded-3xl sm:gap-4 lg:grid lg:grid-cols-3 lg:overflow-visible">
+                  {COLUMNS.map((column) => {
+                    const columnTasks = tasks.filter((t) => t.status === column.id);
+                    return (
+                      <Column
+                        key={column.id}
+                        column={column}
+                        count={columnTasks.length}
+                        header={
+                          column.id === "todo" && (
+                            <form onSubmit={handleAddTask} className="mb-3 flex gap-2 rounded-2xl bg-white p-1.5 focus-within:ring-3 focus-within:ring-brand-blue">
+                              <input
+                                value={newTaskTitle}
+                                onChange={(e) => setNewTaskTitle(e.target.value)}
+                                placeholder="What needs to get done?"
+                                aria-label="New task"
+                                className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 font-medium placeholder:text-brand-muted focus:outline-none"
+                              />
+                              <button type="submit" disabled={adding} className="shrink-0 rounded-xl bg-brand-blue px-4 py-1.5 font-bold text-white hover:bg-brand-blue-deep disabled:opacity-75">
+                                Add
+                              </button>
+                            </form>
+                          )
+                        }
+                      >
+                        {columnTasks.map((task, index) => (
+                          <TaskCard
+                            key={task._id}
+                            task={task}
+                            index={index}
+                            waitingFor={waitingFor(task)}
+                            unlocks={unlocks(task)}
+                            onEdit={setEditingId}
+                          />
+                        ))}
+                      </Column>
+                    );
+                  })}
+                </div>
+              </div>
+            </DragDropContext>
+          )}
+        </main>
       </div>
 
-      {/* Add task */}
-      <form onSubmit={handleAddTask} className="flex gap-3 mb-8 max-w-lg">
-        <input
-          value={newTaskTitle}
-          onChange={(e) => setNewTaskTitle(e.target.value)}
-          placeholder="What needs to get done?"
-          className="flex-1 bg-panel border border-border rounded-lg px-4 py-2.5 text-white placeholder-gray-500 focus:outline-none focus:border-teal transition"
+      {editingTask && (
+        <TaskDialog
+          key={editingTask._id}
+          task={editingTask}
+          tasks={tasks}
+          columns={COLUMNS}
+          onSave={handleSaveTask}
+          onDelete={handleDeleteTask}
+          onClose={() => setEditingId(null)}
         />
-        <button
-          type="submit"
-          className="bg-teal text-ink font-semibold px-5 rounded-lg hover:opacity-90 transition"
-        >
-          Add
-        </button>
-      </form>
-
-      {/* Board columns */}
-      <DragDropContext onDragEnd={handleDragEnd}>
-        <div className="flex gap-5 overflow-x-auto pb-4">
-          {COLUMNS.map((column) => {
-            const columnTasks = tasks.filter((t) => t.status === column.id);
-            return (
-              <Droppable droppableId={column.id} key={column.id}>
-                {(provided) => (
-                  <div
-                    ref={provided.innerRef}
-                    {...provided.droppableProps}
-                    className="bg-panel border border-border rounded-xl w-72 flex-shrink-0 min-h-[70vh]"
-                  >
-                    {/* Column title bar */}
-                    <div className="flex items-center gap-2 px-4 py-3 border-b border-border">
-                      <span className={`w-2.5 h-2.5 rounded-full ${column.dot}`} />
-                      <span className="font-display font-medium text-gray-200 text-sm">
-                        {column.title}
-                      </span>
-                      <span className="ml-auto text-xs text-gray-500 bg-ink rounded-full px-2 py-0.5">
-                        {columnTasks.length}
-                      </span>
-                    </div>
-
-                    <div className="p-3 space-y-2.5">
-                      {columnTasks.map((task, index) => (
-                        <Draggable
-                          draggableId={task._id}
-                          index={index}
-                          key={task._id}
-                          isDragDisabled={task.isLocked}
-                        >
-                          {(provided) => (
-                            <div
-                              ref={provided.innerRef}
-                              {...provided.draggableProps}
-                              {...provided.dragHandleProps}
-                              className={`rounded-lg px-3.5 py-3 text-sm transition ${
-                                task.isLocked
-                                  ? "bg-transparent border border-dashed border-amber/50 text-amber/80"
-                                  : "bg-white text-gray-800 shadow-sm hover:shadow-md cursor-grab"
-                              }`}
-                              style={provided.draggableProps.style}
-                            >
-                              <div className="flex items-center gap-2">
-                                {task.isLocked && <span>🔒</span>}
-                                <span className="font-medium">{task.title}</span>
-                              </div>
-                              {task.isLocked && (
-                                <p className="text-xs text-amber/60 mt-1">
-                                  Waiting on dependency
-                                </p>
-                              )}
-                            </div>
-                          )}
-                        </Draggable>
-                      ))}
-                      {provided.placeholder}
-
-                      {columnTasks.length === 0 && (
-                        <p className="text-gray-600 text-xs text-center py-6">No tasks here</p>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </Droppable>
-            );
-          })}
-        </div>
-      </DragDropContext>
+      )}
     </div>
   );
 }
